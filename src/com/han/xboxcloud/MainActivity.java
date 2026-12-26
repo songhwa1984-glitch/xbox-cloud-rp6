@@ -52,7 +52,10 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 public class MainActivity extends Activity {
-    private static final String START_URL = "https://www.xbox.com/play";
+    private static final String CLOUD_URL = "https://www.xbox.com/play";
+    private static final String REMOTE_URL = "https://www.xbox.com/remoteplay";
+    // playMode: 0 = 클라우드, 1 = 리모트 플레이
+    private String urlForPlayMode(int mode) { return mode == 1 ? REMOTE_URL : CLOUD_URL; }
     private static final String UPDATE_API =
         "https://api.github.com/repos/songhwa1984-glitch/xbox-cloud-rp6/releases/latest";
     // Modern desktop Chrome UA: Xbox Cloud serves full experience + Gamepad API
@@ -61,6 +64,7 @@ public class MainActivity extends Activity {
         "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
 
     private WebView webView;
+    private Button modeButton;
     private ValueCallback<Uri[]> fileCallback;
     private SharedPreferences prefs;
     private TextView statsView;
@@ -201,6 +205,25 @@ public class MainActivity extends Activity {
         gear.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showSettings(); }
         });
+        // Quick mode toggle (left of gear): 클라우드 <-> 리모트 플레이
+        modeButton = new Button(this);
+        modeButton.setTextSize(13);
+        modeButton.setAlpha(0.55f);
+        modeButton.setBackgroundColor(0x66000000);
+        modeButton.setTextColor(Color.WHITE);
+        modeButton.setPadding(24, 0, 24, 0);
+        updateModeButton();
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, 110);
+        mp.gravity = Gravity.TOP | Gravity.END;
+        mp.rightMargin = 118;
+        root.addView(modeButton, mp);
+        modeButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                int next = prefs.getInt("playMode", 0) == 1 ? 0 : 1;
+                switchPlayMode(next);
+            }
+        });
         statsView = new TextView(this);
         statsView.setTextColor(Color.WHITE);
         statsView.setBackgroundColor(0x66000000);
@@ -221,7 +244,7 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl(START_URL);
+            webView.loadUrl(urlForPlayMode(prefs.getInt("playMode", 0)));
         }
         webView.requestFocus();
         if (prefs.getBoolean("autoUpdate", true)) {
@@ -311,11 +334,40 @@ public class MainActivity extends Activity {
         TextView v = new TextView(this); v.setText(t); v.setTextSize(13);
         v.setTextColor(0xFF666666); return v;
     }
+    private void updateModeButton() {
+        if (modeButton != null) {
+            modeButton.setText(prefs.getInt("playMode", 0) == 1 ? "리모트" : "클라우드");
+        }
+    }
+    private void switchPlayMode(int mode) {
+        prefs.edit().putInt("playMode", mode).apply();
+        updateModeButton();
+        webView.loadUrl(urlForPlayMode(mode));
+        Toast.makeText(this, mode == 1 ? "리모트 플레이로 전환" : "클라우드로 전환",
+                Toast.LENGTH_SHORT).show();
+        hideSystemUi();
+    }
     private void showSettings() {
         final int oldMode = prefs.getInt("resMode", 0);
+        final int oldPlayMode = prefs.getInt("playMode", 0);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(48, 16, 48, 16);
+
+        box.addView(label("플레이 모드"));
+        final RadioGroup playGroup = new RadioGroup(this);
+        String[] playModes = {"클라우드 (Game Pass 게임 스트리밍)",
+                "리모트 플레이 (내 Xbox 본체 게임 실행)"};
+        for (int i = 0; i < playModes.length; i++) {
+            RadioButton r = new RadioButton(this); r.setText(playModes[i]); r.setId(i);
+            if (i == oldPlayMode) r.setChecked(true);
+            playGroup.addView(r);
+        }
+        box.addView(playGroup);
+        box.addView(note("리모트 플레이: 본인 Xbox 본체에 설치된 게임을 실행합니다 (FC 27도 본체에 설치돼 있어야 합니다). "
+            + "본체에서 설정 > 기기 및 연결 > 원격 기능 켜기, 전원 모드는 절전(Sleep)으로 두고, "
+            + "같은 Microsoft 계정으로 로그인하세요. 화면 오른쪽 위 '클라우드/리모트' 버튼으로도 바로 전환할 수 있고, "
+            + "마지막 모드가 저장돼 다음 실행 때 그대로 열립니다."));
 
         box.addView(label("해상도 / 화질 모드"));
         final RadioGroup resGroup = new RadioGroup(this);
@@ -417,7 +469,10 @@ public class MainActivity extends Activity {
                 @Override public void onClick(DialogInterface d, int w) {
                     int mode = resGroup.getCheckedRadioButtonId();
                     if (mode < 0) mode = 0;
+                    int playMode = playGroup.getCheckedRadioButtonId();
+                    if (playMode < 0) playMode = 0;
                     prefs.edit()
+                        .putInt("playMode", playMode)
                         .putInt("resMode", mode)
                         .putBoolean("lowLatency", lowLat.isChecked())
                         .putBoolean("showStats", stats.isChecked())
@@ -425,7 +480,13 @@ public class MainActivity extends Activity {
                         .putInt("lsfgMult", Math.max(2, mult.getCheckedRadioButtonId()))
                         .putBoolean("autoUpdate", autoUpd.isChecked())
                         .apply();
-                    applySettings(mode != oldMode);
+                    updateModeButton();
+                    if (playMode != oldPlayMode) {
+                        applySettings(false);
+                        webView.loadUrl(urlForPlayMode(playMode));
+                    } else {
+                        applySettings(mode != oldMode);
+                    }
                 }
             })
             .setNegativeButton("취소", null)

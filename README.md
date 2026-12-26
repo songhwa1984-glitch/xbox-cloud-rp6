@@ -1,7 +1,17 @@
 # Xbox Cloud RP6
 
-Retroid Pocket 6(RP6) 전용 Xbox Cloud Gaming 앱. 가로 전체화면 WebView로
-[xbox.com/play](https://www.xbox.com/play)를 열고, 내장 패드를 그대로 전달합니다.
+Retroid Pocket 6(RP6) 전용 Xbox Cloud Gaming / Remote Play 앱. 가로 전체화면 WebView로
+[xbox.com/play](https://www.xbox.com/play)(클라우드) 또는
+[xbox.com/remoteplay](https://www.xbox.com/remoteplay)(리모트 플레이)를 열고,
+내장 패드를 그대로 전달합니다.
+
+## 클라우드 / 리모트 플레이 전환
+화면 오른쪽 위 "클라우드/리모트" 버튼 또는 설정(⚙)에서 전환합니다.
+마지막 모드가 저장돼 다음 실행 때 그대로 열립니다.
+
+리모트 플레이는 본인 Xbox 본체에 설치된 게임을 실행합니다(FC 27 등 클라우드에
+없는 게임용). 본체에서 설정 > 기기 및 연결 > 원격 기능을 켜고, 전원 모드는
+절전(Sleep)으로 두고, 같은 Microsoft 계정으로 로그인하세요.
 
 ## 설치
 1. [Releases](../../releases)에서 최신 `xbox-cloud-rp6.apk` 다운로드
