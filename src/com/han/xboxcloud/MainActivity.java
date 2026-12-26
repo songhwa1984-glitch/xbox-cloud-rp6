@@ -50,6 +50,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import androidx.webkit.ScriptHandler;
+import java.io.ByteArrayOutputStream;
+import java.util.Collections;
 
 public class MainActivity extends Activity {
     private static final String CLOUD_URL = "https://www.xbox.com/play";
@@ -68,6 +73,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private SharedPreferences prefs;
     private TextView statsView;
+    private ScriptHandler bxScriptHandler;
+    private String bxScript;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private static final String UA_MOBILE =
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
@@ -136,6 +143,11 @@ public class MainActivity extends Activity {
                 return handleUrl(Uri.parse(url));
             }
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                injectBetterXcloudFallback(url);
+            }
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 injectScrollFix();
@@ -185,6 +197,8 @@ public class MainActivity extends Activity {
                 }
             }
         });
+
+        setupBetterXcloud();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -350,6 +364,7 @@ public class MainActivity extends Activity {
     private void showSettings() {
         final int oldMode = prefs.getInt("resMode", 0);
         final int oldPlayMode = prefs.getInt("playMode", 0);
+        final boolean oldBxc = prefs.getBoolean("betterXcloud", true);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(48, 16, 48, 16);
@@ -390,6 +405,15 @@ public class MainActivity extends Activity {
         stats.setText("스트림 상태 표시 (해상도/FPS 오버레이)");
         stats.setChecked(prefs.getBoolean("showStats", false));
         box.addView(stats);
+
+        box.addView(label("Better xCloud"));
+        final CheckBox bxc = new CheckBox(this);
+        bxc.setText("Better xCloud 사용 (1080p HQ·코덱·비트레이트 설정, 기본 켜짐)");
+        bxc.setChecked(prefs.getBoolean("betterXcloud", true));
+        box.addView(bxc);
+        box.addView(note("오픈소스 Better xCloud 스크립트(redphx, MIT)를 페이지 시작 시점에 주입합니다. "
+            + "켜면 게임 화면 왼쪽 위 메뉴에서 해상도(클라우드/리모트 각각), 코덱 프로필, 최대 비트레이트 등을 조절할 수 있습니다. "
+            + "변경 시 페이지가 새로고침됩니다. 문제가 생기면 끄고 다시 시도하세요."));
 
         box.addView(label("Lossless Scaling 프레임 생성 (턴제 게임용)"));
         box.addView(note("이 앱(WebView) 안에서는 프레임 생성을 직접 적용할 수 없습니다. "
@@ -479,18 +503,62 @@ public class MainActivity extends Activity {
                         .putBoolean("lsfgOn", lsfg.isChecked())
                         .putInt("lsfgMult", Math.max(2, mult.getCheckedRadioButtonId()))
                         .putBoolean("autoUpdate", autoUpd.isChecked())
+                        .putBoolean("betterXcloud", bxc.isChecked())
                         .apply();
                     updateModeButton();
+                    if (bxc.isChecked() != oldBxc) setupBetterXcloud();
                     if (playMode != oldPlayMode) {
                         applySettings(false);
                         webView.loadUrl(urlForPlayMode(playMode));
                     } else {
-                        applySettings(mode != oldMode);
+                        applySettings(mode != oldMode || bxc.isChecked() != oldBxc);
                     }
                 }
             })
             .setNegativeButton("취소", null)
             .show();
+    }
+    /**
+     * Better xCloud (redphx, MIT) userscript injection.
+     * Uses AndroidX WebKit addDocumentStartJavaScript so the script runs at
+     * document-start (its required timing) on xbox.com origins. The script
+     * itself only activates on /{locale}/play pages (remote play runs under
+     * /play/consoles). Falls back to onPageStarted evaluation if the
+     * WebView is too old for document-start scripts.
+     */
+    private void setupBetterXcloud() {
+        if (bxScriptHandler != null) {
+            try { bxScriptHandler.remove(); } catch (Exception ignored) {}
+            bxScriptHandler = null;
+        }
+        if (!prefs.getBoolean("betterXcloud", true)) return;
+        if (bxScript == null) bxScript = loadAssetText("better-xcloud.user.js");
+        if (bxScript == null) return;
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                bxScriptHandler = WebViewCompat.addDocumentStartJavaScript(
+                        webView, bxScript,
+                        Collections.singleton("https://www.xbox.com"));
+            }
+        } catch (Exception ignored) {}
+    }
+    private String loadAssetText(String name) {
+        try {
+            InputStream in = getAssets().open(name);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            return out.toString("UTF-8");
+        } catch (Exception e) { return null; }
+    }
+    private void injectBetterXcloudFallback(String url) {
+        // Only when document-start injection is unavailable.
+        if (bxScriptHandler != null || bxScript == null) return;
+        if (!prefs.getBoolean("betterXcloud", true)) return;
+        if (url == null || !url.contains("xbox.com")) return;
+        if (!url.contains("/play") && !url.contains("/remoteplay")) return;
+        webView.evaluateJavascript(bxScript, null);
     }
     private String dllStatus() {
         File f = new File(getFilesDir(), "Lossless.dll");

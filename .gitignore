@@ -1,4 +1,5 @@
+*.idsig
+*.keystore
 build/
 debug.keystore
-*.keystore
-*.idsig
+libs/

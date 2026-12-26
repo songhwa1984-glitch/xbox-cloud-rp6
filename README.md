@@ -48,3 +48,12 @@ bash build.sh
 ## 릴리스 방법
 `release/version.txt`, `release/notes.md`, `release/xbox-cloud-rp6.apk.b64`
 (서명된 APK의 base64)를 갱신해 push하면 GitHub Actions가 릴리스를 만듭니다.
+
+## Better xCloud (v1.6부터)
+오픈소스 [Better xCloud](https://github.com/redphx/better-xcloud) 스크립트
+(v6.7.14-beta, MIT 라이선스, © redphx)를 앱에 번들해 페이지 시작 시점
+(document-start)에 주입합니다. 설정(⚙)에서 켜고 끌 수 있으며 기본은 켜짐입니다.
+켜면 게임 화면 메뉴에서 해상도(클라우드/리모트 각각), 코덱 프로필, 최대
+비트레이트, 스트림 통계 등을 조절할 수 있습니다. 라이선스 전문은
+`assets/LICENSE-better-xcloud.txt`에 있습니다. Xbox 사이트가 바뀌면 스크립트가
+깨질 수 있으니, 문제가 생기면 설정에서 끄세요.

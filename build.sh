@@ -8,22 +8,30 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/workspace/android-sdk}"
 BT="$ANDROID_HOME/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
 OUT_DIR="$HOME/workspace/your_files/xbox-cloud-rp6"
-mkdir -p build/compiled build/classes build/dex "$OUT_DIR"
+mkdir -p build/compiled build/classes build/dex "$OUT_DIR" libs
+# AndroidX WebKit (document-start script injection); fetched, not vendored
+if [ ! -f libs/androidx-webkit-1.12.1.jar ]; then
+  curl -sL -o /tmp/androidx-webkit.aar \
+    "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.12.1/webkit-1.12.1.aar"
+  (cd /tmp && unzip -o -q androidx-webkit.aar classes.jar)
+  cp /tmp/classes.jar libs/androidx-webkit-1.12.1.jar
+fi
 
 # Resources + manifest link
 "$BT/aapt2" compile --dir res -o build/compiled/res.zip
 "$BT/aapt2" link -o build/unsigned.apk \
   -I "$ANDROID_JAR" \
   --manifest AndroidManifest.xml \
+  -A assets \
   -R build/compiled/res.zip \
   --auto-add-overlay
 
 # Java -> class -> dex
 find src -name '*.java' > build/sources.txt
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$ANDROID_JAR" \
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -cp libs/androidx-webkit-1.12.1.jar \
   -d build/classes @build/sources.txt
 "$BT/d8" --lib "$ANDROID_JAR" --output build/dex \
-  $(find build/classes -name '*.class')
+  $(find build/classes -name '*.class') libs/androidx-webkit-1.12.1.jar
 
 # Add dex, align, sign
 cp build/dex/classes.dex build/classes.dex
